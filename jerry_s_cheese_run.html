@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="description" content="Jerry's Cheese Run - A classic 8-bit pixel Mario-inspired endless runner game. Outrun Tom, collect cheese, dodge traps, and grab the rare Jetpack!">
+    <meta name="theme-color" content="#5c94fc">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>Jerry's Cheese Run - 8-Bit Chase</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        html, body {
+            width: 100vw;
+            height: 100dvh;
+            overflow: hidden;
+            background-color: #111;
+            font-family: 'Press Start 2P', monospace;
+            touch-action: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100dvh;
+            overflow: hidden;
+            background: #5c94fc;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+
+        /* Top Arcade HUD */
+        #hud {
+            position: absolute;
+            top: max(12px, env(safe-area-inset-top));
+            left: max(14px, env(safe-area-inset-left));
+            right: max(14px, env(safe-area-inset-right));
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            pointer-events: none;
+            z-index: 10;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .hud-group {
+            display: flex;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+
+        .hud-box {
+            background: rgba(0, 0, 0, 0.65);
+            border: 3px solid #fff;
+            border-radius: 6px;
+            padding: 8px 10px;
+            color: #fff;
+            text-shadow: 2px 2px 0 #000;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.5);
+        }
+
+        .hud-label {
+            font-size: 9px;
+            color: #fbd000;
+            margin-bottom: 4px;
+        }
+
+        .hud-value {
+            font-size: 13px;
+        }
+
+        .hud-buttons {
+            display: flex;
+            gap: 8px;
+            pointer-events: auto;
+        }
+
+        .icon-btn {
+            background: #e52521;
+            color: #fff;
+            border: 3px solid #fff;
+            border-radius: 6px;
+            padding: 8px 10px;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 10px;
+            cursor: pointer;
+            box-shadow: 0 4px 0 #7a0c09;
+            transition: transform 0.08s ease;
+        }
+
+        .icon-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #7a0c09;
+        }
+
+        /* Smartphone Touch Thumb Pads */
+        #mobile-controls {
+            position: absolute;
+            bottom: max(16px, env(safe-area-inset-bottom));
+            left: max(16px, env(safe-area-inset-left));
+            right: max(16px, env(safe-area-inset-right));
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            pointer-events: none;
+            z-index: 12;
+        }
+
+        .touch-pad {
+            pointer-events: auto;
+            width: 112px;
+            height: 76px;
+            border-radius: 14px;
+            border: 4px solid rgba(255, 255, 255, 0.9);
+            background: rgba(0, 0, 0, 0.45);
+            color: #fff;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 11px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.6);
+            cursor: pointer;
+            touch-action: none;
+            transition: transform 0.06s ease, background 0.06s ease;
+        }
+
+        .touch-pad.active, .touch-pad:active {
+            transform: translateY(4px) scale(0.97);
+            background: rgba(251, 208, 0, 0.55);
+            border-color: #fbd000;
+        }
+
+        .touch-arrow {
+            font-size: 18px;
+            line-height: 1;
+        }
+
+        /* Start & Game Over Overlays */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.72);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            z-index: 20;
+        }
+
+        .overlay.hidden {
+            display: none !important;
+        }
+
+        .modal-card {
+            background: #c84c0c;
+            border: 4px solid #fff;
+            border-radius: 10px;
+            padding: 24px 20px;
+            max-width: 460px;
+            width: 100%;
+            text-align: center;
+            color: #fff;
+            box-shadow: 0 10px 0 #000, inset 0 4px 0 #fcbcb0;
+        }
+
+        .game-title {
+            font-size: clamp(18px, 4vw, 26px);
+            color: #fbd000;
+            text-shadow: 3px 3px 0 #000;
+            line-height: 1.4;
+            margin-bottom: 12px;
+        }
+
+        .subtitle {
+            font-size: 10px;
+            line-height: 1.7;
+            color: #fff;
+            text-shadow: 2px 2px 0 #000;
+            margin-bottom: 18px;
+        }
+
+        .controls-hint {
+            background: rgba(0, 0, 0, 0.45);
+            border: 2px solid #fcbcb0;
+            border-radius: 6px;
+            padding: 12px;
+            font-size: 9px;
+            line-height: 1.8;
+            margin-bottom: 20px;
+            color: #ffe8a3;
+        }
+
+        .primary-btn {
+            background: #43b047;
+            color: #fff;
+            border: 4px solid #fff;
+            border-radius: 8px;
+            padding: 14px 24px;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 14px;
+            cursor: pointer;
+            text-shadow: 2px 2px 0 #000;
+            box-shadow: 0 6px 0 #1e6e22;
+            transition: transform 0.08s ease;
+        }
+
+        .primary-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #1e6e22;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+
+        .stat-item {
+            background: rgba(0, 0, 0, 0.5);
+            border: 2px solid #fff;
+            border-radius: 6px;
+            padding: 10px 6px;
+        }
+
+        .stat-label {
+            font-size: 8px;
+            color: #fbd000;
+            margin-bottom: 6px;
+        }
+
+        .stat-val {
+            font-size: 12px;
+        }
+
+        @media (max-width: 600px) {
+            .hud-box {
+                padding: 6px 8px;
+            }
+            .hud-label {
+                font-size: 7px;
+            }
+            .hud-value {
+                font-size: 10px;
+            }
+            .touch-pad {
+                width: 98px;
+                height: 68px;
+                font-size: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Top HUD -->
+        <div id="hud">
+            <div class="hud-group">
+                <div class="hud-box">
+                    <div class="hud-label">WORLD</div>
+                    <div class="hud-value" id="world-display" style="color: #5cd65c;">1-1</div>
+                </div>
+                <div class="hud-box">
+                    <div class="hud-label">CHEESE</div>
+                    <div class="hud-value" id="cheese-display">00</div>
+                </div>
+                <div class="hud-box">
+                    <div class="hud-label">DIST</div>
+                    <div class="hud-value" id="dist-display">0000m</div>
+                </div>
+                <div class="hud-box">
+                    <div class="hud-label">BEST</div>
+                    <div class="hud-value" id="best-display">0000m</div>
+                </div>
+                <div class="hud-box">
+                    <div class="hud-label">TOM</div>
+                    <div class="hud-value" id="danger-display" style="color: #ffd800;">CHASING</div>
+                </div>
+                <div class="hud-box" id="jetpack-hud" style="display: none; border-color: #ff9900;">
+                    <div class="hud-label" style="color: #ff9900;">JETPACK</div>
+                    <div class="hud-value" id="jetpack-display" style="color: #00ffff;">3.2s</div>
+                </div>
+            </div>
+
+            <div class="hud-buttons">
+                <button class="icon-btn" id="mute-btn" title="Toggle Sound">SFX:ON</button>
+                <button class="icon-btn" id="fullscreen-btn" title="Toggle Fullscreen">⛶</button>
+            </div>
+        </div>
+
+        <!-- Smartphone Touch Controls -->
+        <div id="mobile-controls">
+            <button class="touch-pad" id="btn-duck" aria-label="Duck">
+                <span class="touch-arrow">▼</span>
+                <span>DUCK</span>
+            </button>
+            <button class="touch-pad" id="btn-jump" aria-label="Jump">
+                <span class="touch-arrow">▲</span>
+                <span>JUMP</span>
+            </button>
+        </div>
+
+        <!-- Start Overlay -->
+        <div class="overlay" id="start-screen">
+            <div class="modal-card">
+                <h1 class="game-title">JERRY'S CHEESE RUN</h1>
+                <p class="subtitle">OUTRUN TOM IN AN 8-BIT MARIO WORLD!</p>
+                <div class="controls-hint">
+                    <div>MOBILE: TAP JUMP / HOLD DUCK OR SWIPE</div>
+                    <div>KEYBOARD: SPACE / UP / W &amp; DOWN / S</div>
+                    <div>DOUBLE-JUMP OVER PIPES &amp; DUCK PANS!</div>
+                </div>
+                <button class="primary-btn" id="start-btn">START RUN</button>
+            </div>
+        </div>
+
+        <!-- Game Over Overlay -->
+        <div class="overlay hidden" id="gameover-screen">
+            <div class="modal-card">
+                <h2 class="game-title" style="color: #ff4d4d;">CAUGHT BY TOM!</h2>
+                <div class="stats-grid">
+                    <div class="stat-item">
+                        <div class="stat-label">DISTANCE</div>
+                        <div class="stat-val" id="final-dist">0m</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-label">CHEESE</div>
+                        <div class="stat-val" id="final-cheese">0</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-label">SCORE</div>
+                        <div class="stat-val" id="final-score">0</div>
+                    </div>
+                </div>
+                <button class="primary-btn" id="restart-btn">RUN AGAIN</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. 8-BIT CHIPTUNE SYNTHESIZER (WEB AUDIO)
+        // ==========================================
+        const audio = {
+            ctx: null,
+            muted: false,
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            },
+            playTone(freq, endFreq, duration, type = 'square', volume = 0.12) {
+                if (this.muted || !this.ctx) return;
+                try {
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, now);
+                    if (endFreq !== freq) {
+                        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+                    }
+                    gain.gain.setValueAtTime(volume, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + duration);
+                } catch (e) {}
+            },
+            playJump(isDouble = false) {
+                this.playTone(isDouble ? 360 : 240, isDouble ? 720 : 540, 0.14, 'square', 0.11);
+            },
+            playCheese() {
+                this.playTone(987.77, 1318.51, 0.11, 'square', 0.1);
+            },
+            playJetpackPickup() {
+                if (this.muted || !this.ctx) return;
+                const notes = [330, 440, 554.37, 659.25, 880];
+                notes.forEach((n, i) => {
+                    setTimeout(() => this.playTone(n, n * 1.1, 0.09, 'sawtooth', 0.12), i * 55);
+                });
+            },
+            playStumble() {
+                this.playTone(190, 75, 0.24, 'sawtooth', 0.16);
+            },
+            playGameOver() {
+                if (this.muted || !this.ctx) return;
+                const notes = [392, 349.23, 329.63, 261.63];
+                notes.forEach((n, idx) => {
+                    setTimeout(() => this.playTone(n, n * 0.92, 0.16, 'square', 0.13), idx * 120);
+                });
+            }
+        };
+
+        // ==========================================
+        // 2. PIXEL ART SPRITE GENERATOR
+        // ==========================================
+        function createPixelSprite(rows, palette, pixelScale = 3) {
+            const h = rows.length;
+            const w = rows[0].length;
+            const off = document.createElement('canvas');
+            off.width = w * pixelScale;
+            off.height = h * pixelScale;
+            const offx = off.getContext('2d');
+            for (let y = 0; y < h; y++) {
+                for (let x = 0; x < w; x++) {
+                    const key = rows[y][x];
+                    if (palette[key]) {
+                        offx.fillStyle = palette[key];
+                        offx.fillRect(x * pixelScale, y * pixelScale, pixelScale, pixelScale);
+                    }
+                }
+            }
+            return off;
+        }
+
+        const spriteCache = {};
+        function buildSprites() {
+            const jerryPalette = {
+                'K': '#111111',
+                'B': '#b5651d',
+                'L': '#e09a56',
+                'P': '#ffb6c1',
+                'W': '#ffffff'
+            };
+
+            spriteCache.jerryRun1 = createPixelSprite([
+                '..KK......KK....',
+                '.KPPK....KPPK...',
+                '.KPPKKKKKKPPK...',
+                '..KKBBBBBBKK....',
+                '...KBBBBBBK.....',
+                '..KBWKBBKWK.....',
+                '..KBKKBBKKBKK...',
+                '...KLLLLLLKK....',
+                '....KKKKKK......',
+                '...KBBBBBBK.....',
+                '..KBBLLLLBBK....',
+                '..KBBLLLLBBK....',
+                '...KBBBBBBK.....',
+                '....KK..KK......',
+                '...KLLK..KLLK...',
+                '.KKKK....KKKK...'
+            ], jerryPalette, 3);
+
+            spriteCache.jerryRun2 = createPixelSprite([
+                '..KK......KK....',
+                '.KPPK....KPPK...',
+                '.KPPKKKKKKPPK...',
+                '..KKBBBBBBKK....',
+                '...KBBBBBBK.....',
+                '..KBWKBBKWK.....',
+                '..KBKKBBKKBKK...',
+                '...KLLLLLLKK....',
+                '....KKKKKK......',
+                '...KBBBBBBK.....',
+                '..KBBLLLLBBK....',
+                '..KBBLLLLBBK....',
+                '...KBBBBBBK.....',
+                '....KK..KK......',
+                '...KLLKKLLK.....',
+                '...KKKKKKKK.....'
+            ], jerryPalette, 3);
+
+            spriteCache.jerryDuck = createPixelSprite([
+                '................',
+                '................',
+                '................',
+                '..KK......KK....',
+                '.KPPKKKKKKPPK...',
+                '.KPPBBBBBBPPK...',
+                '..KKBWKBBKWKK...',
+                '..KBKKBBKKBKK...',
+                '..KBBBBBBBBKK...',
+                '.KBBBLLLLBBBK...',
+                '.KBBBLLLLBBBK...',
+                '..KKKKKKKKKK....',
+                '.KLLK....KLLK...',
+                '.KKKK....KKKK...'
+            ], jerryPalette, 3);
+
+            const tomPalette = {
+                'K': '#111111',
+                'G': '#6c7a89',
+                'L': '#bdc3c7',
+                'W': '#ffffff',
+                'Y': '#fbd000',
+                'R': '#e52521'
+            };
+
+            spriteCache.tomRun1 = createPixelSprite([
+                '.KK..........KK.',
+                '.KGK........KGK.',
+                '.KGGKKKKKKKKGGK.',
+                '..KGGGGGGGGGGK..',
+                '..KGYWKGGKWYGK..',
+                '..KGYKKGGKKYGK..',
+                '..KGGGGLLGGGGK..',
+                '...KGLLLLLLGK...',
+                '...KGRRRRRRGK...',
+                '....KKKKKKKK....',
+                '...KGGGGGGGGK...',
+                '..KGGGLLLLGGGK..',
+                '..KGGGLLLLGGGK..',
+                '...KGGGGGGGGK...',
+                '....KKK..KKK....',
+                '.KWWK......KWWK.'
+            ], tomPalette, 4);
+
+            spriteCache.tomRun2 = createPixelSprite([
+                '.KK..........KK.',
+                '.KGK........KGK.',
+                '.KGGKKKKKKKKGGK.',
+                '..KGGGGGGGGGGK..',
+                '..KGYWKGGKWYGK..',
+                '..KGYKKGGKKYGK..',
+                '..KGGGGLLGGGGK..',
+                '...KGLLLLLLGK...',
+                '...KGRRRRRRGK...',
+                '....KKKKKKKK....',
+                '...KGGGGGGGGK...',
+                '..KGGGLLLLGGGK..',
+                '..KGGGLLLLGGGK..',
+                '...KGGGGGGGGK...',
+                '....KKK..KKK....',
+                '...KWWKKKKWWK...'
+            ], tomPalette, 4);
+
+            spriteCache.cheese = createPixelSprite([
+                '......KKKK......',
+                '....KKYYYYKK....',
+                '..KKYYYYOYYYKK..',
+                'KKYYYYYYYYYYYYKK',
+                'KYYYYYYYYYYYYYYK',
+                'KYYYYYYYYYYYYYYK',
+                'KYYOYYYYYYYYOYYK',
+                'KKKKKKKKKKKKKKKK'
+            ], { 'K': '#111111', 'Y': '#fbd000', 'O': '#d98a00' }, 2);
+
+            spriteCache.mousetrap = createPixelSprite([
+                '......KKKK......',
+                '.....KSSSSK.....',
+                '....KSSSSSSK....',
+                '..KKKKKKKKKKKK..',
+                '.KWWWWWWWWWWWWK.',
+                'KWWWWWRRRRWWWWWK',
+                'KKKKKKKKKKKKKKKK'
+            ], { 'K': '#111111', 'W': '#c87d32', 'S': '#bdc3c7', 'R': '#e52521' }, 3);
+
+            spriteCache.fryingPan = createPixelSprite([
+                '..........KKKKKK',
+                '.........KGGGGGK',
+                'KKKKKKKKKKGGGGGK',
+                'KDDDDDDDDDGGGGGK',
+                'KKKKKKKKKKGGGGGK',
+                '.........KGGGGGK',
+                '..........KKKKKK'
+            ], { 'K': '#111111', 'G': '#555555', 'D': '#222222' }, 3);
+
+            spriteCache.spinyShell = createPixelSprite([
+                '....KK....KK....',
+                '...KWWK..KWWK...',
+                '..KKKKKKKKKKKK..',
+                '.KRRRRRRRRRRRRK.',
+                'KRRWWRRRRRRWWRRK',
+                'KRRRRRRRRRRRRRRK',
+                'KKKKKKKKKKKKKKKK',
+                '.KWWWWWWWWWWWWK.',
+                '..KKKKKKKKKKKK..'
+            ], { 'K': '#111111', 'R': '#e52521', 'W': '#ffffff' }, 3);
+
+            spriteCache.piranhaOpen = createPixelSprite([
+                '..KKKK....KKKK..',
+                '.KRRRRK..KRRRRK.',
+                'KRRWWRRKKRRWWRRK',
+                'KRRRRRRRRRRRRK',
+                '.KRRRRRRRRRRRRK.',
+                '..KKKKKKKKKKKK..',
+                '.....KKGGKK.....',
+                '....KGGGGGGK....',
+                '...KGGKGGKGGK...',
+                '.....KKGGKK.....'
+            ], { 'K': '#111111', 'R': '#e52521', 'W': '#ffffff', 'G': '#43b047' }, 3);
+
+            spriteCache.anvil = createPixelSprite([
+                '..KKKKKKKKKKKK..',
+                '.KGGGGGGGGGGGGK.',
+                'KGGGGLLLLLLGGGGK',
+                'KKKKKKKKKKKKKKKK',
+                '....KGGGGGGK....',
+                '...KGGGGGGGGK...',
+                '..KKKKKKKKKKKK..'
+            ], { 'K': '#111111', 'G': '#4a5568', 'L': '#a0aec0' }, 3);
+
+            spriteCache.questionBlock = createPixelSprite([
+                'KKKKKKKKKKKKKKKK',
+                'KYYYYYYYYYYYYYYK',
+                'KYYKKKKKKKKKKYYK',
+                'KYYKKYYYYYYKKYYK',
+                'KYYYYYYYYYYKKYYK',
+                'KYYYYyyyyKKKKKKYYK',
+                'KYYYYyyKKYYYYyyK',
+                'KYYYYYYYYYYYYYYK',
+                'KYYYYyyyyKKYYYYyyK',
+                'KYYYYyyyyKKYYYYyyK',
+                'KYYYYyyyyKKYYYYyyK',
+                'KYYYYyyyyKKYYYYyyK',
+                'Kyyyyyyyyyyyyyyy',
+                'KKKKKKKKKKKKKKKK'
+            ], { 'K': '#111111', 'Y': '#fbd000' }, 3);
+
+            spriteCache.usedBlock = createPixelSprite([
+                'KKKKKKKKKKKKKKKK',
+                'KBBBBBBBBBBBBBBK',
+                'KBKKKKKKKKKKKKBK',
+                'KBKBBBBBBBBBBKBK',
+                'KBKBBBBBBBBBBKBK',
+                'KBKBBBBBBBBBBKBK',
+                'KBKBBBBBBBBBBKBK',
+                'KBKBBBBBBBBBBKBK',
+                'KBKBBBBBBBBBBKBK',
+                'KBKKKKKKKKKKKKBK',
+                'KBBBBBBBBBBBBBKK',
+                'KKKKKKKKKKKKKKKK'
+            ], { 'K': '#111111', 'B': '#8b5a2b' }, 3);
+
+            spriteCache.jetpackItem = createPixelSprite([
+                '..KKKK....KKKK..',
+                '.KRRRRK..KRRRRK.',
+                '.KRWWRK..KRWWRK.',
+                '.KRRRRKKKKRRRRK.',
+                '.KRRRRGGGGGRRRK.',
+                '.KRRRRGGGGGRRRK.',
+                '.KRRRRKKKKRRRRK.',
+                '.KRRRRK..KRRRRK.',
+                '..KKKK....KKKK..',
+                '..KYYK....KYYK..',
+                '...KK......KK...'
+            ], { 'K': '#111111', 'R': '#e52521', 'W': '#ffffff', 'G': '#bdc3c7', 'Y': '#fbd000' }, 3);
+
+            spriteCache.jetpackWorn = createPixelSprite([
+                '.KKKK.',
+                'KRRRRK',
+                'KRWWRK',
+                'KRRRRK',
+                'KRRRRK',
+                'KRRRRK',
+                '.KKKK.'
+            ], { 'K': '#111111', 'R': '#e52521', 'W': '#ffffff' }, 3);
+        }
+        buildSprites();
+
+        // ==========================================
+        // 3. CANVAS SETUP & RESPONSIVE ASPECT SCALING
+        // ==========================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const LOGICAL_HEIGHT = 450;
+        let logicalWidth = 800;
+        const GROUND_Y = 370;
+
+        function resizeCanvas() {
+            const rect = canvas.parentElement.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const aspect = (rect.width || window.innerWidth) / Math.max(1, (rect.height || window.innerHeight));
+            logicalWidth = Math.max(480, Math.round(LOGICAL_HEIGHT * aspect));
+
+            canvas.width = Math.round(logicalWidth * dpr);
+            canvas.height = Math.round(LOGICAL_HEIGHT * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.imageSmoothingEnabled = false;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        let gameState = 'START';
+        let lastTime = 0;
+        let frameCount = 0;
+
+        let distance = 0;
+        let cheeseCount = 0;
+        let bestDistance = parseInt(localStorage.getItem('jerryBestDist') || '0', 10);
+        let baseSpeed = 360;
+        let currentSpeed = baseSpeed;
+        let shakeTimer = 0;
+        let currentWorldIndex = 0;
+        let worldBannerTimer = 0;
+
+        const WORLDS = [
+            {
+                id: '1-1',
+                name: 'OVERWORLD',
+                minDist: 0,
+                sky: '#5c94fc',
+                hill: '#2d8a34',
+                grass: '#43b047',
+                brick: '#c84c0c',
+                brickHighlight: '#fcbcb0',
+                pipeMain: '#43b047',
+                pipeLight: '#9be870',
+                pipeDark: '#1e6e22',
+                speedBonus: 0
+            },
+            {
+                id: '1-2',
+                name: 'UNDERGROUND',
+                minDist: 250,
+                sky: '#0c1021',
+                hill: '#1b2845',
+                grass: '#3b82f6',
+                brick: '#1e3a8a',
+                brickHighlight: '#93c5fd',
+                pipeMain: '#3b82f6',
+                pipeLight: '#93c5fd',
+                pipeDark: '#1e3a8a',
+                speedBonus: 35
+            },
+            {
+                id: '1-3',
+                name: 'SUNSET SKY',
+                minDist: 550,
+                sky: '#d9534f',
+                hill: '#7c2d12',
+                grass: '#eab308',
+                brick: '#9a3412',
+                brickHighlight: '#fed7aa',
+                pipeMain: '#eab308',
+                pipeLight: '#fef08a',
+                pipeDark: '#854d0e',
+                speedBonus: 70
+            },
+            {
+                id: '1-4',
+                name: 'TOM CASTLE',
+                minDist: 900,
+                sky: '#18181b',
+                hill: '#27272a',
+                grass: '#71717a',
+                brick: '#3f3f46',
+                brickHighlight: '#a1a1aa',
+                pipeMain: '#71717a',
+                pipeLight: '#d4d4d8',
+                pipeDark: '#27272a',
+                speedBonus: 110
+            }
+        };
+
+        function getCurrentWorld() {
+            return WORLDS[currentWorldIndex] || WORLDS[0];
+        }
+
+        const jerry = {
+            x: 170,
+            y: GROUND_Y - 45,
+            width: 48,
+            height: 45,
+            vy: 0,
+            gravity: 2250,
+            jumpForce: -740,
+            isGrounded: true,
+            jumpCount: 0,
+            maxJumps: 2,
+            isDucking: false,
+            duckHeld: false,
+            jumpBufferTimer: 0,
+            coyoteTimer: 0,
+            stumbleTimer: 0,
+            invulnTimer: 0,
+            jetpackTimer: 0
+        };
+
+        const tom = {
+            x: 65,
+            targetX: 65,
+            y: GROUND_Y - 62,
+            width: 64,
+            height: 62,
+            dangerLevel: 0
+        };
+
+        let obstacles = [];
+        let cheeses = [];
+        let jetpacks = [];
+        let blocks = [];
+        let pits = [];
+        let particles = [];
+        let floatingTexts = [];
+        let clouds = [];
+        let hills = [];
+        let spawnTimer = 0;
+        let groundScroll = 0;
+
+        function initScenery() {
+            clouds = [];
+            hills = [];
+            for (let i = 0; i < 6; i++) {
+                clouds.push({
+                    x: i * 240 + Math.random() * 80,
+                    y: 45 + Math.random() * 85,
+                    scale: 0.8 + Math.random() * 0.5
+                });
+            }
+            for (let i = 0; i < 5; i++) {
+                hills.push({
+                    x: i * 320,
+                    w: 150 + Math.random() * 70,
+                    h: 65 + Math.random() * 45
+                });
+            }
+        }
+        initScenery();
+
+        // ==========================================
+        // 3. CANVAS SETUP & RESPONSIVE ASPECT SCALING
+        // ==========================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        function resizeCanvas() {
+            const rect = canvas.parentElement.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const aspect = (rect.width || window.innerWidth) / Math.max(1, (rect.height || window.innerHeight));
+            logicalWidth = Math.max(480, Math.round(LOGICAL_HEIGHT * aspect));
+
+            canvas.width = Math.round(logicalWidth * dpr);
+            canvas.height = Math.round(LOGICAL_HEIGHT * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.imageSmoothingEnabled = false;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // ... (rest of the game code continues)
